@@ -12,7 +12,7 @@ have not been observed.
 contact: jasonsahl at gmail dot com  
 
 Minimum requirements, see manual.md for version information  
-1. Python: tested version are 3.9, 3.12, 
+1. Python: tested version are 3.9, 3.12, 3.15
 2. BioPython  
 3. Prodigal - Required for de novo gene prediction only  
 4. VSEARCH - Optional  
