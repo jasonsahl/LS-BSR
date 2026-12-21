@@ -567,29 +567,11 @@ def main(directory,id,filter,processors,genes,cluster_method,blast,length,
     table_files = glob.glob(os.path.join(curr_dir, "*.filtered.unique"))
     files_and_temp_names = [(str(idx), os.path.join(curr_dir, f))
                             for idx, f in enumerate(table_files)]
-    names=[]
-    table_list = []
-    nr_sorted=sorted(clusters)
-    centroid_list = []
-    centroid_list.append(" ")
-    for x in nr_sorted:
-        centroid_list.append(x)
-    table_list.append(centroid_list)
-    logPrint("starting matrix building")
-    new_names,new_table = new_loop_dev(files_and_temp_names, processors, clusters)
-    new_table_list = table_list+new_table
-    open("ref.list", "a").write("\n")
-    for x in nr_sorted:
-        open("ref.list", "a").write("%s\n" % x)
-    names_out = open("names.txt", "w")
-    names_redux = [val for subl in new_names for val in subl]
-    #Testing this method
-    for x in names_redux:
-        names_out.write("".join(x)+"\n")
-    names_out.close()
-    create_bsr_matrix_dev(new_table_list)
-    divide_values("bsr_matrix",ref_scores)
-    subprocess.check_call("paste ref.list BSR_matrix_values.txt > %s/bsr_matrix_values.txt" % start_dir, shell=True)
+    logPrint("starting streaming matrix building")
+    n_genes, n_genomes = write_bsr_matrix_streaming(
+        table_files, clusters, ref_scores,
+        os.path.join(start_dir, "bsr_matrix_values.txt"), "names.txt")
+    logPrint("streamed BSR matrix: %d genes x %d genomes" % (n_genes, n_genomes))
     try:
         if dup_toggle == "T":
             subprocess.check_call("cp dup_matrix.txt names.txt consensus.pep duplicate_ids.txt consensus.fasta %s" % ap, shell=True, stderr=open(os.devnull, 'w'))
@@ -663,7 +645,7 @@ def main(directory,id,filter,processors,genes,cluster_method,blast,length,
     os.chdir("%s" % ap)
 
 if __name__ == "__main__":
-    parser = OptionParser(usage="usage: %prog [options]",version="%prog 1.9")
+    parser = OptionParser(usage="usage: %prog [options]",version="%prog 2.0")
     parser.add_option("-d", "--directory", dest="directory",
                       help="/path/to/fasta_directory [REQUIRED]",
                       type="string", action="callback", callback=test_dir)

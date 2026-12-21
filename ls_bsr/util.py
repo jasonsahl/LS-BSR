@@ -27,10 +27,10 @@ from collections import Counter
 
 def mp_shell(func, params, numProc):
     from multiprocessing import Pool
-    p = Pool(numProc)
-    out = p.map(func, params)
-    p.terminate()
-    return out
+    if int(numProc) < 1:
+        raise ValueError("Number of worker processes must be positive")
+    with Pool(int(numProc)) as pool:
+        return pool.map(func, params)
 
 def get_cluster_ids(in_fasta):
     clusters = []
@@ -171,7 +171,7 @@ def blast_against_self_blastn(blast_type, algorithm, genes_pep, genes_nt, output
            "-outfmt", "6",
            "-dust", str(my_seg),
            "-out", output]
-    subprocess.call(cmd, stdout=devnull, stderr=devnull)
+    subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
 
 def blast_against_self_tblastn(blast_type, genes_nt, genes_pep, output,processors, filter):
     devnull = open('/dev/null', 'w')
@@ -188,10 +188,7 @@ def blast_against_self_tblastn(blast_type, genes_nt, genes_pep, output,processor
            "-evalue", "0.1",
            "-outfmt", "6",
            "-out", output]
-    try:
-        subprocess.call(cmd, stdout=devnull, stderr=devnull)
-    except:
-        print("error!")
+    subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
 
 
 def parse_self_blast(infile):
@@ -590,7 +587,8 @@ def process_pangenome(matrix,upper,lower,iterations,type,prefix):
             positives_core = []
             positives_unis = []
             """This selects the random set of genomes"""
-            outseqs=random.sample(set(indexes), int(i))
+            #outseqs=random.sample(set(indexes), int(i))
+            outseqs = random.sample(sorted(set(indexes)), int(i))
             """Changing the tabs for all of these genomes"""
             with open(matrix) as f:
                 next(f)
@@ -730,6 +728,11 @@ def blat_against_self(query,reference,output,processors):
     subprocess.check_call("blat -out=blast8 -minIdentity=75 %s %s %s > /dev/null 2>&1" % (reference,query,output), shell=True)
 
 def create_bsr_matrix_dev(master_list):
+    if not master_list:
+        raise ValueError("Cannot construct BSR matrix: no data")
+    expected = len(master_list[0])
+    if not expected or any(len(row) != expected for row in master_list):
+        raise ValueError("Cannot construct BSR matrix: inconsistent row lengths")
     new_matrix = open("bsr_matrix", "w")
     test = map(list,zip(*master_list))
     for x in test:
@@ -745,7 +748,7 @@ def run_vsearch(id, processors, infile):
            "-uc", "results.uc",
            "-threads", "%s" % processors,
            "-centroids", "vsearch.out"]
-    subprocess.call(cmd,stdout=devnull,stderr=devnull)
+    subprocess.check_call(cmd,stdout=devnull,stderr=devnull)
     devnull.close()
 
 def run_mmseqs(id, processors, infile):
@@ -756,7 +759,7 @@ def run_mmseqs(id, processors, infile):
            "mm_tmp",
            "--min-seq-id", str(id),
            "--threads", "%s" % processors]
-    subprocess.call(cmd,stdout=devnull,stderr=devnull)
+    subprocess.check_call(cmd,stdout=devnull,stderr=devnull)
     devnull.close()
 
 def run_mmseqs_lin(id, processors, infile):
@@ -767,7 +770,7 @@ def run_mmseqs_lin(id, processors, infile):
            "mm_tmp",
            "--min-seq-id", str(id),
            "--threads", "%s" % processors]
-    subprocess.call(cmd,stdout=devnull,stderr=devnull)
+    subprocess.check_call(cmd,stdout=devnull,stderr=devnull)
     devnull.close()
 
 def process_genbank_files(directory):
@@ -880,6 +883,7 @@ def _perform_workflow_blat_genome(data):
             subprocess.check_call("blat -out=blast8 -minIdentity=75 %s %s %s_blast.out > /dev/null 2>&1" % (f,database,f), shell=True)
         except:
             print("genomes %s cannot be used" % f)
+            raise
 
 def blat_against_each_genome_dev(database,processors):
     """BLAT all genes against each genome"""
@@ -903,6 +907,7 @@ def _perform_workflow_tblastn(data):
             subprocess.check_call("makeblastdb -in %s -dbtype nucl > /dev/null 2>&1" % f, shell=True)
         except:
             print("problem found in formatting genome %s" % f)
+            raise
     if ".fasta.new" in f:
         try:
             devnull = open('/dev/null', 'w')
@@ -915,10 +920,11 @@ def _perform_workflow_tblastn(data):
                    "-evalue", "0.1",
                    "-outfmt", "6",
                    "-out", "%s_blast.out" % f]
-            subprocess.call(cmd, stdout=devnull, stderr=devnull)
+            subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
             devnull.close()
         except:
             print("genomes %s cannot be used" % f)
+            raise
 
 def blast_against_each_genome_tblastn_dev(processors, peptides, filter):
     """BLAST all peptides against each genome"""
@@ -945,6 +951,7 @@ def _perform_workflow_diamond(data):
         subprocess.check_call("diamond makedb --in %s -d %s > /dev/null 2>&1" % (f,name), shell=True)
     except:
         print("problem found in formatting annotation %s" % f)
+        raise
     devnull = open('/dev/null', 'w')
     cmd = ["diamond",
            "blastp",
@@ -954,7 +961,7 @@ def _perform_workflow_diamond(data):
            "-q", peptides,
            "--masking", "0",
            "-o", "%s_blast.out" % name]
-    subprocess.call(cmd, stdout=devnull, stderr=devnull)
+    subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
     devnull.close()
     
 def _perform_workflow_diamond_proteome(data):
@@ -969,6 +976,7 @@ def _perform_workflow_diamond_proteome(data):
         #subprocess.check_call("diamond makedb --in %s -d %s > /dev/null 2>&1" % (f,name), shell=True)
     except:
         print("problem with creating diamond database for %s" % f)
+        raise
     devnull = open('/dev/null', 'w')
     cmd = ["diamond",
            "blastp",
@@ -980,7 +988,7 @@ def _perform_workflow_diamond_proteome(data):
            "-q", peptides,
            "-o", "%s_blast.out" % f]
            #"-o", "%s_blast.out" % name]
-    subprocess.call(cmd, stdout=devnull, stderr=devnull)
+    subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
     devnull.close()
 
 def diamond_against_each_annotation(peptides,processors):
@@ -1033,6 +1041,7 @@ def _perform_workflow_blastp(data):
         subprocess.check_call("makeblastdb -in %s -dbtype prot > /dev/null 2>&1" % f, shell=True)
     except:
         print("problem found in formatting annotation %s" % f)
+        raise
     devnull = open('/dev/null', 'w')
     cmd = ["blastp",
            "-query", peptides,
@@ -1043,7 +1052,7 @@ def _perform_workflow_blastp(data):
            "-evalue", "0.1",
            "-outfmt", "6",
            "-out", "%s_blast.out" % name]
-    subprocess.call(cmd, stdout=devnull, stderr=devnull)
+    subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
     devnull.close()
 
 def _perform_workflow_blastn(data):
@@ -1057,6 +1066,7 @@ def _perform_workflow_blastn(data):
             subprocess.check_call("makeblastdb -in %s -dbtype nucl > /dev/null 2>&1" % f, shell=True)
         except:
             print("problem found in formatting genome %s" % f)
+            raise
     if ".fasta.new" in f:
         devnull = open('/dev/null', 'w')
         try:
@@ -1069,10 +1079,11 @@ def _perform_workflow_blastn(data):
                    "-evalue", "0.1",
                    "-outfmt", "6",
                    "-out", "%s_blast.out" % f]
-            subprocess.call(cmd, stdout=devnull, stderr=devnull)
+            subprocess.check_call(cmd, stdout=devnull, stderr=devnull)
             devnull.close()
         except:
             print("The genome file %s was not processed" % f)
+            raise
 
 def blast_against_each_genome_blastn_dev(processors,algorithm,filter,peptides):
     """BLAST all peptides against each genome"""
@@ -1163,8 +1174,12 @@ def find_dups_dev(ref_scores, length, max_plog, min_hlog, clusters, processors):
         files_and_temp_names.append([str(idx), os.path.join(curr_dir, f), ref_scores, length, max_plog, min_hlog, clusters, processors])
     # Multiprocessing here (mp_shell for Ctrl+F)
     """How to test this function???"""
-    for process in files_and_temp_names:
-        p.apply(_perform_workflow_fdd, args=(q,my_dict_o,process))
+    try:
+        for process in files_and_temp_names:
+            p.apply(_perform_workflow_fdd, args=(q,my_dict_o,process))
+    finally:
+        p.close()
+        p.join()
     # Get rid of any duplicate values in queue
     unique = set()
     while q.empty() == False:
@@ -1197,31 +1212,21 @@ def find_dups_dev(ref_scores, length, max_plog, min_hlog, clusters, processors):
     return duplicate_IDs
 
 def _perform_workflow_nl(data):
-     tn,f = data[0]
-     clusters = data[1]
-     names = data[2]
-     table_list = data[3]
-     name,values=make_table_test(f, "F", clusters)
-     names.append(name)
-     table_list.append(values)
+    # Return the genome label and score column together to prevent cross-worker mixing.
+    file_entry, clusters = data
+    _, infile = file_entry
+    return make_table_test(infile, "F", clusters)
 
 def new_loop_dev(to_iterate, processors, clusters):
-    from multiprocessing import Manager
-
-    manager = Manager()
-    names = manager.list()
-    table_list = manager.list()
-
-    files_and_temp_names_nl = []
-    for file in to_iterate:
-        files_and_temp_names_nl.append([file, clusters, names, table_list])
-
-    mp_shell(_perform_workflow_nl, files_and_temp_names_nl, processors)
-
-    names = list(names)
-    table_list = list(table_list)
-
-    return names,table_list
+    # pool.map preserves input ordering; sort by genome name for stable output.
+    results = mp_shell(_perform_workflow_nl,
+                       [(entry, clusters) for entry in to_iterate], processors)
+    paired = sorted(results, key=lambda item: item[0][0][0] if item[0] and item[0][0] else "")
+    names = [name for name, values in paired]
+    table_list = [values for name, values in paired]
+    if len(names) != len(to_iterate):
+        raise ValueError("Missing genome columns during matrix assembly")
+    return names, table_list
 
 def make_table_test(infile, test, clusters):
     """make the BSR matrix table"""
@@ -1423,3 +1428,119 @@ def removeRecursiveMsg(msg):
         return msg.split(' - ', 1)[1]
     else:
         return msg
+
+
+def write_bsr_matrix_streaming(table_files, clusters, ref_scores, output_path, names_path="names.txt", max_open=64):
+    """Build normalized BSR matrix with bounded memory and file descriptors.
+
+    Retains legacy score parsing (last hit per query), missing-hit zero,
+    denominator fallback-to-zero, and four-decimal formatting.
+    """
+    import contextlib
+    import itertools
+    import pathlib
+    import tempfile
+
+    if max_open < 2:
+        raise ValueError("max_open must be at least 2")
+    genes = sorted(clusters)
+    if len(genes) != len(set(genes)):
+        raise ValueError("Duplicate cluster identifiers")
+    # Build the sorted gene index once. Memory O(number of genes).
+    gene_set = set(genes)
+    inputs = []
+    for f in table_files:
+        label = get_seq_name(f)
+        for suffix in (".fasta.new_blast.out.filtered.unique", ".pep.new_blast.out.filtered.unique"):
+            if suffix in label:
+                label = label.replace(suffix, "")
+                break
+        else:
+            raise ValueError("Unrecognized filtered alignment filename: %s" % f)
+        inputs.append((label, f))
+    inputs.sort(key=lambda x: x[0])
+    if len({name for name, _ in inputs}) != len(inputs):
+        raise ValueError("Duplicate genome identifiers in filtered alignments")
+
+    output_path = pathlib.Path(output_path)
+    names_path = pathlib.Path(names_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    names_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="lsbsr_matrix_", dir=str(output_path.parent)) as tmp:
+        tmpdir = pathlib.Path(tmp)
+        columns = []
+        for index, (label, path) in enumerate(inputs):
+            hits = {}
+            with open(path) as handle:
+                for lineno, line in enumerate(handle, 1):
+                    fields = line.split()
+                    if len(fields) < 2:
+                        raise ValueError("Malformed score line %s:%d" % (path, lineno))
+                    # Legacy behavior: last value for repeated query wins.
+                    hits[fields[0]] = fields[1]
+            # Legacy make_table_test sorted all dictionary keys. Unknown keys
+            # indicate a mismatched cluster universe; do not silently shift rows.
+            extra = hits.keys() - gene_set
+            if extra:
+                raise ValueError("Alignment contains unknown gene ID (example %s): %s" % (next(iter(extra)), path))
+            col = tmpdir / ("column_%08d.txt" % index)
+            with col.open("w") as dest:
+                for gene in genes:
+                    try:
+                        score = float(hits.get(gene, 0))
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("Invalid alignment score for %s in %s" % (gene, path)) from exc
+                    try:
+                        value = score / float(ref_scores.get(gene))
+                    except (TypeError, ValueError, ZeroDivisionError):
+                        value = 0.0
+                    dest.write("%.4f\n" % value)
+            columns.append(col)
+            del hits
+
+        def merge_files(paths, target, separator="\t"):
+            with contextlib.ExitStack() as stack:
+                handles = [stack.enter_context(p.open()) for p in paths]
+                with target.open("w") as dest:
+                    for row in itertools.zip_longest(*handles, fillvalue=None):
+                        if any(value is None for value in row):
+                            raise ValueError("Inconsistent temporary column lengths")
+                        dest.write(separator.join(x.rstrip("\n") for x in row) + "\n")
+
+        # Merge at most max_open columns at a time. Repeated passes keep
+        # descriptor count bounded even with thousands of genomes.
+        paths = columns
+        generation = 0
+        while len(paths) > 1:
+            next_paths = []
+            for index in range(0, len(paths), max_open):
+                group = paths[index:index + max_open]
+                part = tmpdir / ("merge_%04d_%08d.txt" % (generation, index))
+                merge_files(group, part)
+                next_paths.append(part)
+            paths = next_paths
+            generation += 1
+        data_path = paths[0] if paths else None
+        staged = tmpdir / "final_bsr_matrix.txt"
+        with staged.open("w") as dest:
+            dest.write("\t" + "\t".join(name for name, _ in inputs) + "\n")
+            if data_path:
+                with data_path.open() as data:
+                    for gene in genes:
+                        line = data.readline()
+                        if not line:
+                            raise ValueError("Incomplete temporary BSR matrix")
+                        dest.write(gene + "\t" + line)
+                    if data.readline():
+                        raise ValueError("Extra temporary BSR matrix rows")
+            else:
+                for gene in genes:
+                    dest.write(gene + "\n")
+        staged.replace(output_path)
+        names_staged = tmpdir / "names.txt"
+        with names_staged.open("w") as out:
+            for name, _ in inputs:
+                out.write(name + "\n")
+        names_staged.replace(names_path)
+    return len(genes), len(inputs)
+

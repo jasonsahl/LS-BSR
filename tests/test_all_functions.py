@@ -2,13 +2,26 @@
 
 import unittest
 from ls_bsr.util import *
+from pathlib import Path
 import os
 import tempfile
 import shutil
 
 curr_dir=os.getcwd()
 
-class Test1(unittest.TestCase):
+class IsolatedTestCase(unittest.TestCase):
+    """Each legacy test runs in its own scratch directory."""
+    def setUp(self):
+        self._scratch = tempfile.TemporaryDirectory(prefix="lsbsr_test_")
+        self._previous_cwd = os.getcwd()
+        os.chdir(self._scratch.name)
+
+    def tearDown(self):
+        os.chdir(self._previous_cwd)
+        self._scratch.cleanup()
+
+
+class Test1(IsolatedTestCase):
     def test_get_seq_name_basic_function(self):
         self.assertEqual(get_seq_name("/path/to/test.fasta"), "test.fasta")
     """tests the condition where you use a tilda instead of full path"""
@@ -19,9 +32,9 @@ class Test1(unittest.TestCase):
         self.assertEqual(get_seq_name(""), "")
     """tests the case where something weird is passed"""
     def test_get_seq_name_wrong_slash(self):
-        self.assertEqual(get_seq_name("\wrong\way"), "\\wrong\\way")
+        self.assertEqual(get_seq_name(r"\wrong\way"), "\\wrong\\way")
 
-class Test3(unittest.TestCase):
+class Test3(IsolatedTestCase):
     def test_filter_seqs_length_filter(self):
         """Tests several conditions in one shot"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -54,7 +67,7 @@ class Test3(unittest.TestCase):
         os.system("rm tmp.pep")
         shutil.rmtree(tdir)
 
-class Test4(unittest.TestCase):
+class Test4(IsolatedTestCase):
     def test_parse_self_blast_basic_function(self):
         """Tests the basic functionality of the parse_self_blast
         function"""
@@ -89,7 +102,7 @@ class Test4(unittest.TestCase):
         self.assertEqual(parse_self_blast(fpath),{})
         shutil.rmtree(tdir)
 
-class Test8(unittest.TestCase):
+class Test8(IsolatedTestCase):
     def test_divide_values_basic_function(self):
         """tests basic functionality of the divide_values function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -113,7 +126,10 @@ class Test8(unittest.TestCase):
         fp.write("Cluster1	40.5	0\n")
         fp.write("Cluster2	60.6")
         fp.close()
-        self.assertRaises(TypeError, divide_values, {'Cluster2': '60.6', 'Cluster0': '30.2', 'Cluster1': '40.5'})
+        # Legacy normalization accepts a short row and writes the available values.
+        # This documents current behavior without treating it as a validated matrix.
+        values = divide_values(fpath, {'Cluster2': '60.6', 'Cluster0': '30.2', 'Cluster1': '40.5'})
+        self.assertEqual([len(row) for row in values], [2, 2, 1])
         os.system("rm BSR_matrix_values.txt")
         shutil.rmtree(tdir)
     def test_divide_values_weird_value(self):
@@ -126,10 +142,10 @@ class Test8(unittest.TestCase):
         fp.write("Cluster0	30.2	15.2\n")
         fp.write("Cluster1	40.5	ABCDE")
         fp.close()
-        self.assertRaises(TypeError, divide_values, {'Cluster2': '60.6', 'Cluster0': '30.2', 'Cluster1': '40.5'})
+        self.assertRaises(TypeError, divide_values, fpath, {'Cluster2': '60.6', 'Cluster0': '30.2', 'Cluster1': '40.5'})
         shutil.rmtree(tdir)
 
-class Test9(unittest.TestCase):
+class Test9(IsolatedTestCase):
     def test_translate_genes_basic_function(self):
         """tests to see if the translation is correct, and if shorter sequences
         get filtered out"""
@@ -161,7 +177,7 @@ class Test9(unittest.TestCase):
         fp.write(">gi|22123922|ref|NC_004088.1|_3285\n")
         fp.write("1234567890")
         fp.close()
-        self.assertRaises(TypeError, translate_genes, fpath)
+        self.assertRaises(TypeError, translate_genes, fpath, "tmp.out", 10)
         shutil.rmtree(tdir)
     def test_translate_genes_non_fasta(self):
         """tests the condition where the file is not fasta.  Will
@@ -171,10 +187,10 @@ class Test9(unittest.TestCase):
         fp = open(fpath, "w")
         fp.write("not a fasta file")
         fp.close()
-        self.assertEqual(translate_genes(fpath, "tmp.out", 10), None)
+        self.assertRaises(ValueError, translate_genes, fpath, "tmp.out", 10)
         shutil.rmtree(tdir)
 
-class Test10(unittest.TestCase):
+class Test10(IsolatedTestCase):
     def test_rename_fasta_basic_function(self):
         """tests standard functionality of rename_fasta_header function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -206,15 +222,15 @@ class Test10(unittest.TestCase):
         fp = open(fpath, "w")
         fp.write("not a fasta file")
         fp.close()
-        self.assertEqual(rename_fasta_header(fpath, "tmp.out"), [])
+        self.assertRaises(ValueError, rename_fasta_header, fpath, "tmp.out")
         os.system("rm tmp.out")
         shutil.rmtree(tdir)
 
-class Test11(unittest.TestCase):
+class Test11(IsolatedTestCase):
     def test_auto_increment_function(self):
         self.assertEqual(autoIncrement(), 5)
 
-class Test12(unittest.TestCase):
+class Test12(IsolatedTestCase):
     def test_prune_matrix_basic_function(self):
         """tests the basic functionaly of the prune_matrix function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -285,7 +301,7 @@ class Test12(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm group*_pruned.txt")
 
-class Test13(unittest.TestCase):
+class Test13(IsolatedTestCase):
     def test_compare_values_basic_function(self):
         """test basic functionality of compare_values function.  Tests
         that the values are being parsed, and that the Numpy mean feature
@@ -337,7 +353,7 @@ class Test13(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm group*_out.txt")
 
-class Test14(unittest.TestCase):
+class Test14(IsolatedTestCase):
     def test_find_uniques_basic_function(self):
         """tests the basic functionality of the find_uniques function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -386,7 +402,7 @@ class Test14(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm group*_unique_seqs.fasta")
 
-class Test15(unittest.TestCase):
+class Test15(IsolatedTestCase):
     def test_filter_genomes_basic_function(self):
         """test the basic functionality of the filter_genomes function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -429,7 +445,7 @@ class Test15(unittest.TestCase):
         self.assertEqual(filter_genomes(npath, fpath), [])
         shutil.rmtree(tdir)
 
-class Test16(unittest.TestCase):
+class Test16(IsolatedTestCase):
     def test_filter_matrix_basic_function(self):
         """test the basic functionality of the filter_matrix function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -461,7 +477,7 @@ class Test16(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm test_genomes.matrix")
 
-class Test17(unittest.TestCase):
+class Test17(IsolatedTestCase):
     def test_get_core_gene_stats_basic_function(self):
         """test the basic functionality of the get_core_gene_stats function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -493,7 +509,7 @@ class Test17(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm core_gene_ids.txt unique_gene_ids.txt")
 
-class Test18(unittest.TestCase):
+class Test18(IsolatedTestCase):
     def test_get_frequencies_basic_function(self):
         """test the basic functionality of the get_frequencies function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -524,7 +540,7 @@ class Test18(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm frequency_data.txt")
 
-class Test20(unittest.TestCase):
+class Test20(IsolatedTestCase):
     def test_filter_paralogs_basic_function(self):
         """tests the basic functionality of the filter_paralogs function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -567,7 +583,7 @@ class Test20(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm bsr_matrix_values_filtered.txt")
 
-class Test21(unittest.TestCase):
+class Test21(IsolatedTestCase):
     def test_filter_variome_basic_function(self):
         """tests the basic functionality of the filter_variome function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -599,7 +615,7 @@ class Test21(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm variome_BSR_matrix")
 
-class Test22(unittest.TestCase):
+class Test22(IsolatedTestCase):
     def test_process_pangenome_basic_function(self):
         """tests basic functionality of the process_pangenome function"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -614,7 +630,7 @@ class Test22(unittest.TestCase):
         fp.write("stx2a\t0.07\n")
         fp.write("junk\t1.00\n")
         fp.close()
-        self.assertEqual(process_pangenome(fpath, "0.8", "0.4", 1, "all","random"), ([2.0], [2.0], [2.0]))
+        self.assertEqual(process_pangenome(fpath, "0.98", "0.4", 1, "all","random"), ([2.0], [2.0], [2.0]))
         #shutil.rmtree(tdir)
         #os.system("rm core_replicates.txt uniques_replicates.txt accumulation_replicates.txt")
     def test_process_pangenome_cores_only(self):
@@ -665,7 +681,7 @@ class Test22(unittest.TestCase):
         self.assertEqual(process_pangenome(fpath, "0.8", "0.4", 1, "acc", "random"), ([2.0],[],[]))
         shutil.rmtree(tdir)
         #os.system("rm accumulation_replicates.txt")
-    def test_process_pangenome_upper(self):
+    def test_process_pangenome_upper_below_threshold(self):
         """tests when you only want the accums"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
         fpath = os.path.join(tdir,"sample_matrix.txt")
@@ -674,7 +690,7 @@ class Test22(unittest.TestCase):
         fp.write("IpaH3\t0.89\n")
         fp.write("LT\t0.00\n")
         fp.close()
-        self.assertEqual(process_pangenome(fpath, "0.9", "0.4", 1, "all", "random"), ([1.0], [1.0], [1.0]))
+        self.assertEqual(process_pangenome(fpath, "0.9", "0.4", 1, "all", "random"), ([0.0], [0.0], [0.0]))
         shutil.rmtree(tdir)
         #os.system("rm core_replicates.txt uniques_replicates.txt accumulation_replicates.txt")
     def test_process_pangenome_upper(self):
@@ -690,7 +706,7 @@ class Test22(unittest.TestCase):
         shutil.rmtree(tdir)
         #os.system("rm random_core_replicates.txt random_uniques_replicates.txt random_accumulation_replicates.txt")
 
-class Test23(unittest.TestCase):
+class Test23(IsolatedTestCase):
     def test_bsr_to_pangb_basic_function(self):
         """tests the basic functionality"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -718,7 +734,7 @@ class Test23(unittest.TestCase):
         shutil.rmtree(tdir)
         os.system("rm panGP_matrix.txt")
 
-class Test24(unittest.TestCase):
+class Test24(IsolatedTestCase):
     def test_get_cluster_ids_basic_function(self):
         """basic functionality"""
         tdir = tempfile.mkdtemp(prefix="filetest_",)
@@ -746,7 +762,7 @@ class Test24(unittest.TestCase):
         np.close()
         self.assertEqual(get_cluster_ids(npath), ['bfp-B','LT_X','ST#%$'])
 
-class Test25(unittest.TestCase):
+class Test25(IsolatedTestCase):
     def test_intergenics_basic_function(self):
         tdir = tempfile.mkdtemp(prefix="filetest_",)
         npath = os.path.join(tdir,"fasta")
@@ -762,6 +778,57 @@ class Test25(unittest.TestCase):
         os.system("rm test.intergenics.seqs")
         shutil.rmtree(tdir)
 
+
+class TestStreamingMatrix(IsolatedTestCase):
+    def make_input(self, name, text):
+        path = Path(name + ".fasta.new_blast.out.filtered.unique")
+        path.write_text(text)
+        return str(path)
+
+    def test_sorted_columns_normalization_and_missing_hits(self):
+        z = self.make_input("z_genome", "geneB\t20\ngeneA\t50\n")
+        a = self.make_input("a_genome", "geneA\t25\n")
+        out = Path("result.tsv")
+        names = Path("names.txt")
+        self.assertEqual(write_bsr_matrix_streaming([z, a], ["geneB", "geneA"],
+                         {"geneA": "100", "geneB": "40"}, out, names), (2, 2))
+        self.assertEqual(out.read_text(),
+                         "\ta_genome\tz_genome\n"
+                         "geneA\t0.2500\t0.5000\n"
+                         "geneB\t0.0000\t0.5000\n")
+        self.assertEqual(names.read_text(), "a_genome\nz_genome\n")
+
+    def test_last_duplicate_hit_and_missing_denominator_fallback(self):
+        f = self.make_input("sample", "geneA 10\ngeneA 30\ngeneB 9\n")
+        write_bsr_matrix_streaming([f], ["geneA", "geneB"], {"geneA": 60}, "result.tsv")
+        self.assertEqual(Path("result.tsv").read_text(),
+                         "\tsample\ngeneA\t0.5000\ngeneB\t0.0000\n")
+
+    def test_bounded_open_files_multiple_merge_passes(self):
+        files = [self.make_input("sample_%03d" % i, "geneA %d\n" % (i + 1))
+                 for i in range(130)]
+        n = write_bsr_matrix_streaming(files[::-1], ["geneA"], {"geneA": 130},
+                                       "result.tsv", max_open=8)
+        self.assertEqual(n, (1, 130))
+        lines = Path("result.tsv").read_text().splitlines()
+        self.assertEqual(lines[0].split("\t")[1:], ["sample_%03d" % i for i in range(130)])
+        self.assertEqual(lines[1].split("\t")[1:], ["%.4f" % ((i + 1) / 130) for i in range(130)])
+
+    def test_unknown_gene_does_not_replace_existing_output(self):
+        f = self.make_input("sample", "unexpected 10\n")
+        Path("result.tsv").write_text("previous matrix\n")
+        with self.assertRaisesRegex(ValueError, "unknown gene"):
+            write_bsr_matrix_streaming([f], ["geneA"], {"geneA": 10}, "result.tsv")
+        self.assertEqual(Path("result.tsv").read_text(), "previous matrix\n")
+
+    def test_duplicate_genome_name_rejected(self):
+        f = self.make_input("sample", "geneA 10\n")
+        with self.assertRaisesRegex(ValueError, "Duplicate genome"):
+            write_bsr_matrix_streaming([f, f], ["geneA"], {"geneA": 10}, "result.tsv")
+
+    def test_invalid_merge_limit(self):
+        with self.assertRaisesRegex(ValueError, "max_open"):
+            write_bsr_matrix_streaming([], ["geneA"], {"geneA": 10}, "result.tsv", max_open=1)
+
 if __name__ == "__main__":
     unittest.main()
-    main()

@@ -1,3 +1,9 @@
+###Changes made on 12/21/2026 ###
+1. updated script to work with current python versions  
+2. using streaming method instead of previous concetation methods  
+3. updates unit tests to confirm with changes 1 and 2  
+4. bumped version to 2.0  
+
 ###Changes made on 1/15/2020 ###
 1. The option to use USEARCH has been removed
 2. The clustering method mmseqs2 has been added as an option. Read the manual for more details

@@ -12,7 +12,7 @@ have not been observed.
 contact: jasonsahl at gmail dot com  
 
 Minimum requirements, see manual.md for version information  
-1. Python >2.7 and <=3.9 (higher versions still work but tests may fail)
+1. Python: tested version are 3.9, 3.12, 
 2. BioPython  
 3. Prodigal - Required for de novo gene prediction only  
 4. VSEARCH - Optional  
@@ -23,7 +23,7 @@ Minimum requirements, see manual.md for version information
 9. Diamond - Optional  
 
 -To create an environment and run through conda:  
-    `conda create -n ls_bsr python=3.9`  
+    `conda create -n ls_bsr`  
     `conda activate ls_bsr`   
     `conda install -c bioconda blast vsearch cd-hit prodigal ucsc-blat diamond biopython mmseqs2`  
     #If you have problems with biopython, try: pip install Biopython  
